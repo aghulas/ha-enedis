@@ -49,8 +49,8 @@ def count(folder: Path) -> int:
     return len(list(folder.iterdir()))
 
 
-def curve(start: str, watts: list[int]) -> dict[str, Any]:
-    document = s.r63_document(start, len(watts))
+def curve(start: str, watts: list[int], minutes: int = 5) -> dict[str, Any]:
+    document = s.r63_document(start, len(watts), minutes=minutes)
     for point, value in zip(document["mesures"][0]["grandeur"][0]["points"], watts, strict=True):
         point["v"] = str(value)
         point["n"] = "R"
@@ -177,6 +177,28 @@ async def test_hour_split_across_files_then_corrected(
     drop(tmp_path, 5, curve("2026-03-02 08:00:00", [12000] * 12))
     await refresh(hass, entry)
     assert (await rows(hass))[-1]["sum"] == pytest.approx(66.0)
+
+
+@pytest.mark.parametrize(("first", "second"), [(5, 30), (30, 5)])
+async def test_publication_with_another_step_replaces_what_it_covers(
+    recorder_mock: Any, hass: HomeAssistant, tmp_path: Path, first: int, second: int
+) -> None:
+    drop(tmp_path, 1, curve("2026-03-01 08:00:00", [6000] * (120 // first), first))
+    entry = await setup(hass, tmp_path)
+    # Covers 08:30 → 09:30 only: half of each hour comes from each file.
+    drop(tmp_path, 2, curve("2026-03-01 08:30:00", [12000] * (60 // second), second))
+    await refresh(hass, entry)
+    energy, power = await rows(hass), await rows(hass, POWER)
+    assert [row["state"] for row in energy] == [pytest.approx(9.0)] * 2
+    assert energy[-1]["sum"] == pytest.approx(18.0)
+    assert [(row["mean"], row["min"], row["max"]) for row in power] == [
+        (pytest.approx(9.0), 6.0, 12.0)
+    ] * 2
+
+    # The same measures published again.
+    drop(tmp_path, 3, curve("2026-03-01 08:30:00", [12000] * (60 // second), second))
+    await refresh(hass, entry)
+    assert (await rows(hass), await rows(hass, POWER)) == (energy, power)
 
 
 async def test_wrong_key_is_retried_and_unreadable_file_is_not(
