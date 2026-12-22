@@ -25,13 +25,19 @@ class HourValue:
     covered_seconds: int
 
 
-def merge(buffer: Buffer, points: Iterable[tuple[datetime, int, int]]) -> set[int]:
-    """Add (UTC start, W, step seconds) points; returns the hours (epoch) whose content changed."""
+def merge(
+    buffer: Buffer, points: Iterable[tuple[datetime, int, int]], *, force: bool = False
+) -> set[int]:
+    """Add (UTC start, W, step seconds) points; returns the hours (epoch) whose content changed.
+
+    With `force`, returns every hour that received a point, even with identical values: the buffer
+    does not tell whether Home Assistant still has the statistics of these hours.
+    """
     touched: set[int] = set()
     for start, value, step in points:
         epoch = int(start.timestamp())
         entry = [value, step]
-        if buffer.get(str(epoch)) != entry:
+        if force or buffer.get(str(epoch)) != entry:
             buffer[str(epoch)] = entry
             touched.add(epoch - epoch % HOUR)
     return touched

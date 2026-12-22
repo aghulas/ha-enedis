@@ -6,6 +6,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.components.recorder import get_instance
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.components.recorder.common import (
@@ -17,7 +18,7 @@ from custom_components.enedis_entreprise.const import DOMAIN
 from custom_components.enedis_entreprise.energy import Buffer, last_day_peak, merge
 
 from . import synthetic as s
-from .test_coordinator import curve, drop, refresh, rows, setup
+from .test_coordinator import ENERGY, POWER, curve, drop, refresh, rows, setup
 from .test_entities import state_of
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -118,6 +119,75 @@ async def test_import_history_service(
     assert (peak.state, peak.attributes["unit_of_measurement"]) == ("6.0", "kW")
     assert peak.attributes["day"] == "2026-03-01"
     assert entry.runtime_data.data.last_point[s.PRM] == datetime(2026, 3, 1, 22, 55, tzinfo=UTC)
+
+
+async def clear_statistics(hass: HomeAssistant) -> None:
+    """The statistics are gone from Home Assistant; the point buffer still holds everything."""
+    get_instance(hass).async_clear_statistics([ENERGY, POWER])
+    await async_wait_recording_done(hass)
+    assert await rows(hass) == [] and await rows(hass, POWER) == []
+
+
+async def test_overwrite_writes_identical_hours_again(
+    recorder_mock: Any, hass: HomeAssistant, tmp_path: Path
+) -> None:
+    entry = await setup(hass, tmp_path)
+    coordinator = entry.runtime_data
+    start = datetime(2026, 2, 28, 23, tzinfo=UTC)
+    points = [(start + timedelta(minutes=5 * i), 6000, 300) for i in range(288)]
+    await coordinator.async_import_history(s.PRM, points)
+    energy, power = await rows(hass), await rows(hass, POWER)
+    assert len(energy) == len(power) == 24
+    assert energy[-1]["sum"] == pytest.approx(144.0)
+
+    # Statistics intact: written again, but the figures do not move.
+    result = await coordinator.async_import_history(s.PRM, points, overwrite=True)
+    assert result == {"points": 288, "hours": 24}
+    assert (await rows(hass), await rows(hass, POWER)) == (energy, power)
+
+    # Statistics lost: every hour of the file comes back.
+    await clear_statistics(hass)
+    result = await coordinator.async_import_history(s.PRM, points, overwrite=True)
+    assert result == {"points": 288, "hours": 24}
+    assert (await rows(hass), await rows(hass, POWER)) == (energy, power)
+
+
+@pytest.mark.parametrize("lost", [[ENERGY, POWER], [ENERGY], [POWER]])
+async def test_import_fills_hours_missing_from_the_statistics(
+    recorder_mock: Any, hass: HomeAssistant, tmp_path: Path, lost: list[str]
+) -> None:
+    # 08:00 comes from Enedis (12 kW); the export (6 kW) covers the whole day.
+    drop(tmp_path, 1, curve("2026-03-01 08:00:00", [12000] * 12))
+    coordinator = (await setup(hass, tmp_path)).runtime_data
+    start = datetime(2026, 2, 28, 23, tzinfo=UTC)
+    points = [(start + timedelta(minutes=5 * i), 6000, 300) for i in range(288)]
+    await coordinator.async_import_history(s.PRM, points)
+    energy, power = await rows(hass), await rows(hass, POWER)
+
+    get_instance(hass).async_clear_statistics(lost)
+    await async_wait_recording_done(hass)
+    result = await coordinator.async_import_history(s.PRM, points)
+    # No new point, but no gap either, and the values received from Enedis still win.
+    assert result == {"points": 0, "hours": 24}
+    assert (await rows(hass), await rows(hass, POWER)) == (energy, power)
+    assert energy[8]["state"] == pytest.approx(12.0)
+    assert await coordinator.async_import_history(s.PRM, points) == {"points": 0, "hours": 0}
+
+
+async def test_import_leaves_no_gap_when_the_buffer_has_part_of_the_file(
+    recorder_mock: Any, hass: HomeAssistant, tmp_path: Path
+) -> None:
+    drop(tmp_path, 1, curve("2026-03-01 08:00:00", [12000] * 12))
+    coordinator = (await setup(hass, tmp_path)).runtime_data
+    await clear_statistics(hass)
+    start = datetime(2026, 2, 28, 23, tzinfo=UTC)
+    points = [(start + timedelta(minutes=5 * i), 6000, 300) for i in range(288)]
+    result = await coordinator.async_import_history(s.PRM, points)
+    assert result == {"points": 276, "hours": 24}
+    energy = await rows(hass)
+    assert len(energy) == len(await rows(hass, POWER)) == 24
+    assert energy[8]["state"] == pytest.approx(12.0)
+    assert energy[-1]["sum"] == pytest.approx(150.0)
 
 
 async def test_import_history_refusals(

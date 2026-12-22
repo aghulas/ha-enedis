@@ -21,7 +21,7 @@ from homeassistant.const import UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
-from .energy import HourValue
+from .energy import HOUR, HourValue
 
 # Home Assistant ≥ 2025.4 replaced `has_mean` by `mean_type`; both are supported here.
 _MEAN_TYPE: Any = getattr(recorder_models, "StatisticMeanType", None)
@@ -51,6 +51,34 @@ def _metadata(ident: str, name: str, unit: str, unit_class: str, has_sum: bool) 
 def _start(row: Any) -> datetime:
     start = row["start"]
     return start if isinstance(start, datetime) else datetime.fromtimestamp(start, UTC)
+
+
+async def async_missing_hours(
+    hass: HomeAssistant, prm: str, production: bool, hours: set[int]
+) -> set[int]:
+    """Those of the hours (epoch) that the energy or the power statistic does not have."""
+    if not hours:
+        return set()
+    recorder = get_instance(hass)
+    # Statistics are written through a queue: wait for what was sent just before.
+    await recorder.async_block_till_done()
+    energy_id = statistic_id(prm, "energy", production)
+    power_id = statistic_id(prm, "power", production)
+    found = await recorder.async_add_executor_job(
+        statistics_during_period,
+        hass,
+        datetime.fromtimestamp(min(hours), UTC),
+        datetime.fromtimestamp(max(hours) + HOUR, UTC),
+        {energy_id, power_id},
+        "hour",
+        None,
+        {"state", "mean"},
+    )
+
+    def present(ident: str) -> set[int]:
+        return {int(_start(row).timestamp()) for row in found.get(ident, [])}
+
+    return hours - (present(energy_id) & present(power_id))
 
 
 async def async_import_hours(

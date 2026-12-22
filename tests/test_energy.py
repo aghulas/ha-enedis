@@ -30,6 +30,15 @@ def test_hour_from_two_halves_and_idempotence() -> None:
     assert merge(buffer, points(T0, [12000] * 6)) == set()
 
 
+def test_forced_merge_marks_identical_hours() -> None:
+    buffer: Buffer = {}
+    merge(buffer, points(T0, [12000] * 24))
+    before = dict(buffer)
+    # Only the hours of the given points, even though their values are already there.
+    assert merge(buffer, points(T0, [12000] * 12), force=True) == {H0}
+    assert buffer == before
+
+
 def test_correction_replaces_and_other_hours_are_left_alone() -> None:
     buffer: Buffer = {}
     merge(buffer, points(T0, [10000] * 24))
