@@ -33,9 +33,9 @@ from .const import (
     STORAGE_VERSION,
     UPDATE_INTERVAL,
 )
-from .energy import DailyPeak, hour_values, last_day_peak, merge, newest, prune
+from .energy import HOUR, DailyPeak, hour_values, last_day_peak, merge, newest, prune, uncovered
 from .sources import Source, SourceError, SourceFile
-from .stats import async_import_hours
+from .stats import async_import_hours, async_missing_hours
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -190,12 +190,23 @@ class EnedisCoordinator(DataUpdateCoordinator[EnedisData]):
     ) -> dict[str, Any]:
         """One-off import of consumption points (UTC start, W, step seconds) for one meter.
 
-        Unless `overwrite`, points already received from Enedis publications are kept.
+        Unless `overwrite`, points already received from Enedis publications are kept, whatever
+        their step: the file only fills the periods they do not cover, and its hours that the
+        statistics no longer have are written again from the point buffer. With it, the file wins
+        and all its hours are written again, even with identical values.
         """
         buffer = self._points.setdefault(f"{prm}|CONS", {})
+        missing: set[int] = set()
+        used = len(points)
         if not overwrite:
-            points = [point for point in points if str(int(point[0].timestamp())) not in buffer]
-        hours = merge(buffer, points)
+            epochs = {int(point[0].timestamp()) for point in points}
+            missing = await async_missing_hours(
+                self.hass, prm, False, {epoch - epoch % HOUR for epoch in epochs}
+            )
+            parts = uncovered(buffer, points)
+            used = len(parts)
+            points = [part for point in parts for part in point]
+        hours = merge(buffer, points, force=overwrite) | missing
         if points:
             latest = max(point[0] for point in points)
             previous = self._state.last_point.get(prm)
@@ -205,7 +216,7 @@ class EnedisCoordinator(DataUpdateCoordinator[EnedisData]):
         await self._async_save()
         self._publish(self._state.errors)
         self.async_set_updated_data(self._state)
-        return {"points": len(points), "hours": len(hours)}
+        return {"points": used, "hours": len(hours)}
 
     def _update_issues(self, errors: dict[str, int]) -> None:
         """Repairs: files that cannot be decrypted, and no file received for too long."""

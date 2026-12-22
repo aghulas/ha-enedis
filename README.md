@@ -133,10 +133,13 @@ files once a week).
 
 *Configure → Import a history file* uploads a CSV with the columns `debut;kw_moyen` (start of the step
 as ISO 8601 with its UTC offset; mean power in kW, decimal comma). Points already received from Enedis
-are kept unless you choose to overwrite them. The action `enedis_entreprise.import_history` does the
-same from a file in a folder Home Assistant allows (`allowlist_external_dirs`: `/config/www` and
-`/media` by default). This is **not** the format of the CSV the Enedis portal exports by itself: you
-have to convert it to these two columns.
+are kept unless you choose to overwrite them, whatever the step of the file: it then only fills the
+periods they do not cover. Hours of the file that are missing from the statistics are written again,
+with the values received from Enedis where there are any. With *overwrite*, the file wins and every
+hour of it is written again, even when the values have not changed. The action
+`enedis_entreprise.import_history` does the same from a file in a folder Home Assistant allows
+(`allowlist_external_dirs`: `/config/www` and `/media` by default). This is **not** the format of the
+CSV the Enedis portal exports by itself: you have to convert it to these two columns.
 
 ## Limits and what is not verified yet
 

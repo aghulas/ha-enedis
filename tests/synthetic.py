@@ -44,16 +44,16 @@ def stamps(start: str, count: int, minutes: int = 5) -> list[str]:
 
 
 def r63_document(
-    start: str = "2026-03-01 00:00:00", count: int = 288, etape: str = "BEST"
+    start: str = "2026-03-01 00:00:00", count: int = 288, etape: str = "BEST", minutes: int = 5
 ) -> dict[str, Any]:
-    """One day at 5-minute steps: 12 kW by night, 40 kW from 08:00 to 18:00; one estimated point."""
+    """One day by default: 12 kW by night, 40 kW from 08:00 to 18:00; one estimated point."""
     points = []
-    for i, d in enumerate(stamps(start, count)):
+    for i, d in enumerate(stamps(start, count, minutes)):
         hour = datetime.strptime(d, FMT).hour
         point: dict[str, Any] = {
             "v": str(40000 if 8 <= hour < 18 else 12000),
             "d": d,
-            "p": "PT5M",
+            "p": f"PT{minutes}M",
             "n": "R",
             "iv": None,
             "ec": None,
