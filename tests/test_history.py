@@ -152,6 +152,44 @@ async def test_overwrite_writes_identical_hours_again(
     assert (await rows(hass), await rows(hass, POWER)) == (energy, power)
 
 
+@pytest.mark.parametrize("lost", [[ENERGY, POWER], [ENERGY], [POWER]])
+async def test_import_fills_hours_missing_from_the_statistics(
+    recorder_mock: Any, hass: HomeAssistant, tmp_path: Path, lost: list[str]
+) -> None:
+    # 08:00 comes from Enedis (12 kW); the export (6 kW) covers the whole day.
+    drop(tmp_path, 1, curve("2026-03-01 08:00:00", [12000] * 12))
+    coordinator = (await setup(hass, tmp_path)).runtime_data
+    start = datetime(2026, 2, 28, 23, tzinfo=UTC)
+    points = [(start + timedelta(minutes=5 * i), 6000, 300) for i in range(288)]
+    await coordinator.async_import_history(s.PRM, points)
+    energy, power = await rows(hass), await rows(hass, POWER)
+
+    get_instance(hass).async_clear_statistics(lost)
+    await async_wait_recording_done(hass)
+    result = await coordinator.async_import_history(s.PRM, points)
+    # No new point, but no gap either, and the values received from Enedis still win.
+    assert result == {"points": 0, "hours": 24}
+    assert (await rows(hass), await rows(hass, POWER)) == (energy, power)
+    assert energy[8]["state"] == pytest.approx(12.0)
+    assert await coordinator.async_import_history(s.PRM, points) == {"points": 0, "hours": 0}
+
+
+async def test_import_leaves_no_gap_when_the_buffer_has_part_of_the_file(
+    recorder_mock: Any, hass: HomeAssistant, tmp_path: Path
+) -> None:
+    drop(tmp_path, 1, curve("2026-03-01 08:00:00", [12000] * 12))
+    coordinator = (await setup(hass, tmp_path)).runtime_data
+    await clear_statistics(hass)
+    start = datetime(2026, 2, 28, 23, tzinfo=UTC)
+    points = [(start + timedelta(minutes=5 * i), 6000, 300) for i in range(288)]
+    result = await coordinator.async_import_history(s.PRM, points)
+    assert result == {"points": 276, "hours": 24}
+    energy = await rows(hass)
+    assert len(energy) == len(await rows(hass, POWER)) == 24
+    assert energy[8]["state"] == pytest.approx(12.0)
+    assert energy[-1]["sum"] == pytest.approx(150.0)
+
+
 async def test_import_history_refusals(
     recorder_mock: Any, hass: HomeAssistant, tmp_path: Path
 ) -> None:
