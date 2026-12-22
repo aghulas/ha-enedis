@@ -19,6 +19,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements-dev.txt
+      # The test harness patches habluetooth, which pip installs in its latest release: use the one
+      # this Home Assistant release is pinned to.
+      - run: |
+          constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
+          pip install "$(grep '^habluetooth==' "$constraints")"
       - run: ruff check .
       - run: ruff format --check .
       # Type-checked against the oldest supported Home Assistant only: later releases type their
