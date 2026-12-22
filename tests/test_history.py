@@ -190,6 +190,38 @@ async def test_import_leaves_no_gap_when_the_buffer_has_part_of_the_file(
     assert energy[-1]["sum"] == pytest.approx(150.0)
 
 
+async def test_import_with_another_step_than_the_publications(
+    recorder_mock: Any, hass: HomeAssistant, tmp_path: Path
+) -> None:
+    # Enedis: 08:00 → 09:30 by 5 minutes at 12 kW. File: 08:00 → 11:00 by 30 minutes at 6 kW.
+    drop(tmp_path, 1, curve("2026-03-01 08:00:00", [12000] * 18))
+    entry = await setup(hass, tmp_path)
+    coordinator = entry.runtime_data
+    start = datetime(2026, 3, 1, 7, tzinfo=UTC)
+    points = [(start + timedelta(minutes=30 * i), 6000, 1800) for i in range(6)]
+
+    result = await coordinator.async_import_history(s.PRM, points)
+    assert result == {"points": 3, "hours": 2}
+    kept = await rows(hass)
+    assert [row["state"] for row in kept] == [pytest.approx(v) for v in (12.0, 9.0, 6.0)]
+    assert await coordinator.async_import_history(s.PRM, points) == {"points": 0, "hours": 0}
+    assert await rows(hass) == kept
+
+    for _ in range(2):
+        result = await coordinator.async_import_history(s.PRM, points, overwrite=True)
+        assert result == {"points": 6, "hours": 3}
+        energy = await rows(hass)
+        assert [row["state"] for row in energy] == [pytest.approx(6.0)] * 3
+        assert energy[-1]["sum"] == pytest.approx(18.0)
+
+    # A publication received afterwards wins over the file.
+    drop(tmp_path, 2, curve("2026-03-01 08:00:00", [24000] * 6))
+    await refresh(hass, entry)
+    assert [row["state"] for row in await rows(hass)] == [
+        pytest.approx(v) for v in (15.0, 6.0, 6.0)
+    ]
+
+
 async def test_import_history_refusals(
     recorder_mock: Any, hass: HomeAssistant, tmp_path: Path
 ) -> None:
