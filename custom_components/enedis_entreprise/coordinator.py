@@ -190,12 +190,14 @@ class EnedisCoordinator(DataUpdateCoordinator[EnedisData]):
     ) -> dict[str, Any]:
         """One-off import of consumption points (UTC start, W, step seconds) for one meter.
 
-        Unless `overwrite`, points already received from Enedis publications are kept.
+        Unless `overwrite`, points already received from Enedis publications are kept. With it,
+        every hour of the file is written again, even when the point buffer already has the same
+        values: the statistics may have disappeared from Home Assistant in the meantime.
         """
         buffer = self._points.setdefault(f"{prm}|CONS", {})
         if not overwrite:
             points = [point for point in points if str(int(point[0].timestamp())) not in buffer]
-        hours = merge(buffer, points)
+        hours = merge(buffer, points, force=overwrite)
         if points:
             latest = max(point[0] for point in points)
             previous = self._state.last_point.get(prm)

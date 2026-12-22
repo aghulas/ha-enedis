@@ -22,8 +22,10 @@ Home Assistant host. See `docs/`. License: MIT.
 History: Enedis only publishes from the subscription date onwards. To load what came before, open the
 integration's *Configure* menu → *Import a history file* and upload a load curve exported from the
 Enedis portal (CSV with the columns `debut;kw_moyen`). Points already received from Enedis are kept
-unless you choose to overwrite them. The action `enedis_entreprise.import_history` does the same from
-a file already on the Home Assistant host.
+unless you choose to overwrite them. With *overwrite*, every hour of the file is written again to the
+statistics, even when the values have not changed: use it if the statistics have disappeared from Home
+Assistant. The action `enedis_entreprise.import_history` does the same from a file already on the Home
+Assistant host.
 
 SFTP: the server's host key is recorded at setup and a server showing another key later is refused.
 
