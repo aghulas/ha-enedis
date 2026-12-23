@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Hidden files are ignored** by every source, and hidden folders by the local folder: a copy made
+  from a Mac leaves a `._<name>` companion next to each archive, which was taken for an encrypted
+  file and raised the *undecryptable* repair issue.
+- README and `docs/api.md`: results of a month of real archives read in Home Assistant (daily kWh
+  identical to the portal's curve, start-of-step timestamps confirmed, overrun counters cumulative).
+
 ## 0.1.0 — 2026-12-22
 
 First public release. **Beta**: read the "Limits" section of the README before relying on the figures.

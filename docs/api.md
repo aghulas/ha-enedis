@@ -159,6 +159,23 @@ Implementation: `api/decrypt.py` (`cryptography`, already shipped with Home Assi
 - Not settled by these files: `DD` and `DQ` were all 0, so whether they are cumulative or reset is
   still unknown; the daily kWh was not yet compared with the portal (portal unavailable that day).
 
+## Seen on a month of real files (2026-12-22, same meter)
+
+- 20 archives (R63A daily 19–21 Nov and 13–21 Dec, R63A weekly `H` `BEST` 13–19 Dec, R64A daily
+  15–22 Dec) read in Home Assistant 2026.12 with no warning. Daily curve files: always 288 points of
+  5 min, nature `R`, `d` from 00:00 to 23:55 of the previous day. The weekly corrected file has
+  2016 points (seven days), `etape` `BEST`; on that week it equals `BRUT` point for point.
+- **Start of step confirmed**: the daily kWh computed from the files equal, to the hundredth, the
+  curve exported from the portal (`enedis_courbe_charge`) for the same 12 days; the change of the
+  R64 `EA` indexes from one midnight to the next agrees within 1 kWh (indexes in whole kWh).
+  The portal's own daily total (`enedis_energie`) answered HTTP 500 and was not compared.
+- **`DD`, `DQ`, `PMA` are not daily values**: from 15 to 22 Dec they stayed at `DD` = 1500 s,
+  `DQ` = 8000 W, `PMA` = 45000 VA (HPH) every day, after 5-min peaks of 44–45 kW on 7–8 Dec (above
+  the subscribed power); on 21 Nov they were 0 / 0 / 41000. They accumulate over a period whose
+  reset (calendar month? billing period?) is still to be seen, e.g. on the 1 January file.
+- A copy made from a Mac (tar, scp, some Samba shares, USB sticks) leaves `._<name>` AppleDouble
+  files next to each archive; their names look like publications. Hidden files are now ignored.
+
 ## Open questions
 
 1. **What is encrypted** (channel deliveries only — the reference path, archives downloaded from the
@@ -166,7 +183,7 @@ Implementation: `api/decrypt.py` (`cryptography`, already shipped with Home Assi
    zip → JSON/CSV). Extension of the file as delivered unknown (`.zip`?).
 2. **Time zone of `d`**: not stated. Assumed French legal time (Europe/Paris), like the portal.
 3. **Does `d` mark the start or the end of the step?** Not stated. The example starts at `00:00:00`;
-   assumed **start** of step. Parsers keep naive timestamps; the convention is applied in one place
+   taken as the **start** of step, confirmed on real files (see above). Parsers keep naive timestamps; the convention is applied in one place
    (`localize()`), to flip after comparing a day's kWh with the portal (`enedis_energie`).
 4. Daylight-saving days: nothing in the guide beyond natures `H` / `P`. `localize()` resolves the
    repeated 02:00–03:00 hour by order of appearance (same approach as `enedis-mcp`).

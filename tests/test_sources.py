@@ -69,6 +69,17 @@ def test_names() -> None:
         "ENEDIS_R64A_Q_INDEX_123456780_000000000_00003_20261121040346.zip"
     )
     assert not base.looks_like_publication("Enedis_facture_2026.pdf")
+    assert not base.looks_like_publication("._" + s.R63_ARCHIVE)
+
+
+def test_folder_skips_hidden_files(tmp_path: Path) -> None:
+    """A copy from a Mac leaves `._` companions; Trash folders hold old copies."""
+    (tmp_path / s.R63_ARCHIVE).write_bytes(b"archive")
+    (tmp_path / ("._" + s.R63_ARCHIVE)).write_bytes(b"\x00\x05\x16\x07Mac OS X")
+    (tmp_path / ".Trashes").mkdir()
+    (tmp_path / ".Trashes" / s.R63_ARCHIVE).write_bytes(b"old")
+    files = FolderSource(tmp_path).poll(set())
+    assert [f.name for f in files] == [s.R63_ARCHIVE]
 
 
 # --- FTPS ----------------------------------------------------------------------------------------
