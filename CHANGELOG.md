@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 — 2026-12-23
 
 - **Hidden files are ignored** by every source, and hidden folders by the local folder: a copy made
   from a Mac leaves a `._<name>` companion next to each archive, which was taken for an encrypted
