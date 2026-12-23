@@ -22,10 +22,13 @@ class FolderSource:
         files: list[SourceFile] = []
         try:
             for path in sorted(self._path.rglob("*")):
+                relative = path.relative_to(self._path)
+                if any(part.startswith(".") for part in relative.parts[:-1]):
+                    continue  # hidden folders: `.Trashes`, `.Spotlight-V100`…
                 if not path.is_file() or not looks_like_publication(path.name):
                     continue
                 size = path.stat().st_size
-                ident = f"folder:{path.relative_to(self._path).as_posix()}:{size}"
+                ident = f"folder:{relative.as_posix()}:{size}"
                 if ident in known or size > MAX_FILE_SIZE:
                     continue
                 files.append(SourceFile(ident, path.name, path.read_bytes()))

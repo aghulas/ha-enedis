@@ -104,7 +104,8 @@ files once a week).
   bare `.json` / `.csv` with such a name, or an encrypted file with the extra extension `.aes`.
   Flows R63A, R63B, R64A and R64B are recognised.
 - **What is ignored.** Any other file, never opened — including a renamed archive (for instance
-  `… (1).zip`, a duplicate made by the browser) and files above 50 MB.
+  `… (1).zip`, a duplicate made by the browser), hidden files and folders (the `._…` companions a
+  Mac leaves when copying, `.Trashes`…) and files above 50 MB.
 - **When.** At startup, then every 30 minutes.
 - **Duplicates.** Each publication is identified by its flow, request id and sequence number, read
   from the file names: the same archive dropped twice, or under another name in a subfolder, is read
@@ -145,19 +146,25 @@ CSV the Enedis portal exports by itself: you have to convert it to these two col
 
 - **Not automatic.** Someone has to download the archives and drop them in the folder; the *no new
   file* repair issue is there to remind you.
-- **Checked on real data:** two real archives downloaded from the business account (one R63A load
-  curve, one R64A index, meter above 36 kVA) — their names are recognised and their content is read;
-  outside Home Assistant, the day's curve gave 24 hourly values.
-- **Not checked yet:** the same archives read by the integration inside Home Assistant (statistics and
-  sensors as created), the daily kWh compared with the Enedis portal (the timestamp of a point is taken
-  as the *start* of its step, in French legal time, which the real file supports), a corrected curve
-  overwriting raw values, a daylight-saving day, several days in a row.
+- **Checked on real data** (meter above 36 kVA, archives downloaded from the business account):
+  20 archives (R63A daily curves for 19–21 November and 13–21 December, the weekly corrected curve
+  of 13–19 December, eight R64A index files) dropped in the folder of a Home Assistant 2026.12
+  installation were read with no warning; the index sensors were created. Their daily kWh are
+  identical, to the hundredth, to the load curve exported from the portal for the same twelve days,
+  so the timestamp of a point is indeed the *start* of its step, in French legal time; the day-to-day
+  change of the R64 energy indexes agrees within 1 kWh (the indexes are in whole kWh). Reading
+  the same files again changed no statistic.
+- **Not checked yet:** a corrected curve that differs from the raw one (on that week they were
+  identical point for point), a daylight-saving day, the daily total shown by the portal (it was
+  unavailable), meters up to 36 kVA.
 - Meters up to 36 kVA (R63B / R64B) are parsed from the guide's description only.
 - Decryption follows Enedis' published note (AES-256-CBC, IV in the first 16 bytes) and is tested
   against files encrypted by the test suite only. SFTP and FTPS are tested against simulated servers
   only.
-- Reactive power and voltage curves are not imported. There is no "overrun yesterday" sensor: whether
-  the overrun counters are cumulative has to be read on real data first.
+- Reactive power and voltage curves are not imported. There is no "overrun yesterday" sensor: the
+  overrun duration and energy and the maximum power reached are not daily values but grow over a
+  period (they stayed the same on days without overrun); when they reset (month, billing period) has
+  not been observed yet.
 - Corrected data replaces raw data only for the last 60 days of points kept by the integration.
 - Statistic identifiers and entity unique identifiers contain the PRM. Mind this when sharing
   screenshots.
@@ -204,9 +211,10 @@ Assistant, aucun captcha, aucun mot de passe Enedis.
 - **Configuration** : *Paramètres → Appareils et services → Ajouter une intégration → Enedis
   entreprise (R6X)*, choisir *Un dossier local*, saisir le dossier.
 - **Fichiers lus** : les archives au nom d'une publication Enedis (`ENEDIS_R63A_…zip`,
-  `ENEDIS_R64A_…_INDEX_…zip`), sous-dossiers compris ; tout autre fichier est ignoré. Une même
+  `ENEDIS_R64A_…_INDEX_…zip`), sous-dossiers compris ; tout autre fichier est ignoré, de même que les fichiers cachés (`._…` laissés par un Mac). Une même
   publication déposée deux fois n'est lue qu'une fois ; rien n'est supprimé du dossier.
 - **Tableau de bord Énergie** : ajouter la statistique `Enedis <PRM> consumption` comme consommation
   du réseau électrique.
-- **Limites (version bêta)** : le dépôt des fichiers reste manuel ; de vraies archives ont été lues,
-  mais pas encore dans Home Assistant, et les kWh journaliers n'ont pas encore été comparés au portail.
+- **Limites (version bêta)** : le dépôt des fichiers reste manuel. Vingt vraies archives ont été lues
+  dans Home Assistant : kWh journaliers identiques à la courbe exportée du portail sur douze jours ;
+  restent à voir une courbe corrigée différente de la brute et un jour de changement d'heure.

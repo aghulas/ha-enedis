@@ -40,5 +40,9 @@ class Source(Protocol):
 
 
 def looks_like_publication(name: str) -> bool:
-    """`Enedis_R6xx_…` whatever the prefix (`lisible…`) or the extra extension (`.zip.aes`)."""
-    return parse_filename(name) is not None
+    """`Enedis_R6xx_…` whatever the prefix (`lisible…`) or the extra extension (`.zip.aes`).
+
+    Hidden files are not: a copy from a Mac leaves `._<name>` companions (AppleDouble metadata)
+    next to each archive, which would otherwise be taken for encrypted files.
+    """
+    return not name.startswith(".") and parse_filename(name) is not None
